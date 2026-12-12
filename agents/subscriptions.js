@@ -12,12 +12,16 @@
 //     onboarding by the onboarding agent, including kickoff call reminders.
 //
 // billing_reason = subscription_cycle   (monthly renewal paid)
-//   → next cycle row in the Project Tracker + alert in #production.
+//   → next cycle row in the Project Tracker, short "new cycle" message in the
+//     client's Slack channel, alert in #production.
+//
+// Client-facing wording lives in utils/package-messages.js.
 
 const Stripe = require('stripe');
 const notion = require('../utils/notion');
 const slack = require('../utils/slack');
 const { packageFor, languageCode } = require('../utils/plans');
+const { upgradeMessage, renewalMessage } = require('../utils/package-messages');
 const onboardingAgent = require('./onboarding');
 
 const INTERNAL_CHANNEL = () => process.env.INTERNAL_SLACK_CHANNEL || 'production';
@@ -124,7 +128,7 @@ async function createNextCycle(clientPage, pkg) {
   const clientName = titleOf(clientPage) || 'Client';
   const cycleNumber = (await highestCycleNumber(clientPage.id)) + 1;
   const page = await notion.createPage(process.env.NOTION_PROJECT_TRACKER_ID, {
-    'Name': { title: [{ text: { content: `${clientName} — Cycle ${cycleNumber}` } }] },
+    'Name': { title: [{ text: { content: `${clientName} — Cycle ${cycleNumber} (${pkg.label}, ${pkg.totalVideos} videos)` } }] },
     'Client Name': { relation: [{ id: clientPage.id }] },
     'Cycle Number': { number: cycleNumber },
     'Status': { select: { name: 'Briefing' } },
@@ -137,18 +141,6 @@ async function createNextCycle(clientPage, pkg) {
   });
   console.log(`[SUBSCRIPTION] Project Tracker row created: ${clientName} — Cycle ${cycleNumber} (${pkg.label}, ${pkg.totalVideos} videos)`);
   return { page, cycleNumber };
-}
-
-// ─── Client message on upgrade ───────────────────────────────────────────────
-
-function upgradeMessage(language, firstName, pkg) {
-  const d = pkg.deliverables[language] || pkg.deliverables.en;
-  const messages = {
-    en: `Hi ${firstName},\n\nYour ${pkg.label} package is confirmed. Thank you for continuing with us.\n\nEach month we will produce ${d}. Your first monthly cycle is set up and we are starting on it now.\n\nAs before, all reviews and final files will be shared in this channel.`,
-    nl: `Hoi ${firstName},\n\nJe ${pkg.label}-pakket is bevestigd. Bedankt dat je met ons verdergaat.\n\nElke maand maken we ${d}. Je eerste maandcyclus staat klaar en we gaan er nu mee aan de slag.\n\nZoals voorheen delen we alle reviews en eindbestanden in dit kanaal.`,
-    fr: `Bonjour ${firstName},\n\nVotre forfait ${pkg.label} est confirmé. Merci de poursuivre avec nous.\n\nChaque mois, nous produirons ${d}. Votre premier cycle mensuel est prêt et nous commençons dès maintenant.\n\nComme auparavant, toutes les révisions et tous les fichiers finaux seront partagés dans ce canal.`,
-  };
-  return messages[language] || messages.en;
 }
 
 // ─── Flows ───────────────────────────────────────────────────────────────────
@@ -171,9 +163,9 @@ async function handleUpgrade(clientPage, pkg) {
 
   const { page: cyclePage, cycleNumber } = await createNextCycle(clientPage, pkg);
 
-  let clientMessageNote = 'Upgrade message sent to the client.';
+  let clientMessageNote = `${pkg.label} welcome message sent to the client (${language.toUpperCase()}).`;
   if (slackChannel) {
-    const result = await slack.postMessage(slackChannel.replace(/^#/, ''), upgradeMessage(language, firstName, pkg));
+    const result = await slack.postMessage(slackChannel.replace(/^#/, ''), upgradeMessage(pkg.label.toLowerCase(), language, firstName));
     if (!result.ok) clientMessageNote = `⚠️ Could not post the upgrade message in ${slackChannel} (${result.error}). Please send it manually.`;
   } else {
     clientMessageNote = '⚠️ No Slack Channel on the Client DB row, so no upgrade message was sent. Please message the client manually.';
@@ -193,10 +185,23 @@ async function handleRenewal(clientPage, pkg) {
   const clientName = titleOf(clientPage) || 'Client';
   console.log(`[SUBSCRIPTION] Renewal: ${clientName} (${pkg.label})`);
   const { page: cyclePage, cycleNumber } = await createNextCycle(clientPage, pkg);
+
+  const firstName = clientName.split(' ')[0];
+  const slackChannel = clientPage.properties?.['Slack Channel']?.rich_text?.[0]?.plain_text || '';
+  const language = languageCode(clientPage.properties?.['Language']?.select?.name);
+  let clientMessageNote = `New cycle message sent to the client (${language.toUpperCase()}).`;
+  if (slackChannel) {
+    const result = await slack.postMessage(slackChannel.replace(/^#/, ''), renewalMessage(pkg, language, firstName, cycleNumber));
+    if (!result.ok) clientMessageNote = `⚠️ Could not post the new cycle message in ${slackChannel} (${result.error}).`;
+  } else {
+    clientMessageNote = '⚠️ No Slack Channel on the Client DB row, so the client was not told about the new cycle.';
+  }
+
   await alert(
     `🔁 New monthly cycle: ${clientName}\n` +
     `Plan: ${pkg.label} (${pkg.totalVideos} videos)\n` +
     `Renewal paid. Cycle ${cycleNumber} created, status Briefing.\n` +
+    `${clientMessageNote}\n` +
     `👉 Notion: ${cyclePage.url}`
   );
 }

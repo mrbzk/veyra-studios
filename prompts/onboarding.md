@@ -75,6 +75,8 @@ step until the current step has succeeded or been handled.
 5. Post a warm welcome message in the channel using slack_post_message
    — ONLY after steps 2, 3, and 4 are done. Use the welcome message
    template for the client's Plan AND Language (see Slack Messages below).
+   For Launch, Core or Growth, use the exact welcome message given in
+   the triggering message.
    The welcome message asks them to book their kickoff call using
    KICKOFF_BOOKING_URL from the environment.
 6. Create a Notion Client DB row using EXACTLY these property names:
@@ -229,73 +231,20 @@ Pour toute question d'ici là, écrivez-nous simplement ici.
 
 ### Welcome message — Launch, Core or Growth package (bought directly)
 
-Fill in [Plan] (Launch, Core or Growth) and [Monthly scope] from the
-table below, in the client's Language.
+Each package has its own welcome message in each language. It is
+written in code (utils/package-messages.js) and given to you in the
+triggering message between these markers:
 
-| Plan | EN [Monthly scope] | NL [Monthly scope] | FR [Monthly scope] |
-|---|---|---|---|
-| Launch | 2 concepts with 4 hooks each, 8 videos in total, plus 3 static ads | 2 concepten met elk 4 hooks, 8 video's in totaal, plus 3 statische advertenties | 2 concepts avec 4 accroches chacun, soit 8 vidéos au total, plus 3 visuels statiques |
-| Core | 4 concepts with 4 hooks each, 16 videos in total, plus 5 static ads with copy variants | 4 concepten met elk 4 hooks, 16 video's in totaal, plus 5 statische advertenties met tekstvarianten | 4 concepts avec 4 accroches chacun, soit 16 vidéos au total, plus 5 visuels statiques avec variantes de texte |
-| Growth | 6 concepts with 4 hooks each, 24 videos in total, plus 10 static ads and YouTube Shorts | 6 concepten met elk 4 hooks, 24 video's in totaal, plus 10 statische advertenties en YouTube Shorts | 6 concepts avec 4 accroches chacun, soit 24 vidéos au total, plus 10 visuels statiques et des YouTube Shorts |
+=== WELCOME MESSAGE START ===
+...
+=== WELCOME MESSAGE END ===
 
-EN:
-```
-Welcome [First Name].
-
-Your [Plan] package is confirmed. Thank you for choosing us.
-
-This channel is your project workspace. Each month we will
-produce [Monthly scope]. All updates, reviews and final files
-will be shared here.
-
-The next step is to book your kickoff call, so we can walk
-through your brief together and plan your first cycle.
-
-[KICKOFF_BOOKING_URL]
-
-Any questions in the meantime, just message here.
-See you on the call.
-```
-
-NL:
-```
-Welkom [First Name].
-
-Je [Plan]-pakket is bevestigd. Bedankt dat je voor ons kiest.
-
-Dit kanaal is je projectwerkruimte. Elke maand maken we
-[Monthly scope]. Alle updates, reviews en eindbestanden
-delen we hier.
-
-De volgende stap is het inplannen van je kickoffgesprek, zodat
-we samen je brief kunnen doornemen en je eerste cyclus kunnen
-plannen.
-
-[KICKOFF_BOOKING_URL]
-
-Heb je ondertussen vragen, stuur ze gewoon hier.
-Tot op de call.
-```
-
-FR:
-```
-Bienvenue [First Name].
-
-Votre forfait [Plan] est confirmé. Merci de nous avoir choisis.
-
-Ce canal est votre espace de projet. Chaque mois, nous
-produirons [Monthly scope]. Toutes les mises à jour, révisions
-et fichiers finaux seront partagés ici.
-
-La prochaine étape consiste à réserver votre appel de lancement,
-afin de parcourir votre brief ensemble et de planifier votre
-premier cycle.
-
-[KICKOFF_BOOKING_URL]
-
-Pour toute question d'ici là, écrivez-nous simplement ici.
-À bientôt lors de l'appel.
-```
+Post that text EXACTLY as given, without the markers. Do not rewrite,
+shorten, translate or add to it. If the markers are missing for a
+Launch, Core or Growth client, do not invent a message: skip the
+welcome, finish the other steps, and add this line to the #production
+alert: "⚠️ No package welcome message was provided, please welcome
+the client manually."
 
 ### Kickoff call reminders (day 1, 3 and 7 after payment): sent directly by the scheduler, reference only
 

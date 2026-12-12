@@ -6,6 +6,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const notion = require('../utils/notion');
 const slack = require('../utils/slack');
 const { LANGUAGE_LABELS, packageFor } = require('../utils/plans');
+const { directWelcomeMessage } = require('../utils/package-messages');
 
 const _client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 60000 });
 
@@ -258,6 +259,20 @@ async function handleNewCustomer(customer, plan = 'Paid Trial', language = 'en')
   const languageLabel = LANGUAGE_LABELS[language] || 'English';
   console.log(`[ONBOARDING] Processing new customer: ${customer.name || customer.email} (${plan}, ${languageLabel})`);
   try {
+    // Packages bought directly: the welcome text is fixed in code, one per
+    // package and language, and the agent posts it exactly as given.
+    const pkg = packageFor(plan);
+    const firstName = (customer.name || '').trim().split(/\s+/)[0] || '';
+    const welcomeBlock = pkg
+      ? [
+          '',
+          'Welcome message for step 5. Post it EXACTLY as written between the markers, without the markers:',
+          '=== WELCOME MESSAGE START ===',
+          directWelcomeMessage(pkg.label.toLowerCase(), language, firstName, KICKOFF_BOOKING_URL),
+          '=== WELCOME MESSAGE END ===',
+        ]
+      : [];
+
     const userMessage = [
       'New Stripe customer received. Please process their full onboarding.',
       '',
@@ -275,6 +290,8 @@ async function handleNewCustomer(customer, plan = 'Paid Trial', language = 'en')
       `SLACK_ADMIN_USER_ID: ${process.env.SLACK_ADMIN_USER_ID}`,
       `INTERNAL_SLACK_CHANNEL: ${process.env.INTERNAL_SLACK_CHANNEL || 'production'}`,
       `KICKOFF_BOOKING_URL: ${KICKOFF_BOOKING_URL}`,
+      '',
+      ...welcomeBlock,
       '',
       'Follow Trigger 1 in your system prompt. Complete all steps in order.',
     ].join('\n');

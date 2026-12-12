@@ -12,13 +12,16 @@
 //     onboarding by the onboarding agent, including kickoff call reminders.
 //
 // billing_reason = subscription_cycle   (monthly renewal paid)
-//   → next cycle row in the Project Tracker + alert in #production.
+//   → next cycle row in the Project Tracker, short "new cycle" message in the
+//     client's Slack channel, alert in #production.
+//
+// Client-facing wording lives in utils/package-messages.js.
 
 const Stripe = require('stripe');
 const notion = require('../utils/notion');
 const slack = require('../utils/slack');
 const { packageFor, languageCode } = require('../utils/plans');
-const { upgradeMessage } = require('../utils/upgrade-messages');
+const { upgradeMessage, renewalMessage } = require('../utils/package-messages');
 const onboardingAgent = require('./onboarding');
 
 const INTERNAL_CHANNEL = () => process.env.INTERNAL_SLACK_CHANNEL || 'production';
@@ -182,10 +185,23 @@ async function handleRenewal(clientPage, pkg) {
   const clientName = titleOf(clientPage) || 'Client';
   console.log(`[SUBSCRIPTION] Renewal: ${clientName} (${pkg.label})`);
   const { page: cyclePage, cycleNumber } = await createNextCycle(clientPage, pkg);
+
+  const firstName = clientName.split(' ')[0];
+  const slackChannel = clientPage.properties?.['Slack Channel']?.rich_text?.[0]?.plain_text || '';
+  const language = languageCode(clientPage.properties?.['Language']?.select?.name);
+  let clientMessageNote = `New cycle message sent to the client (${language.toUpperCase()}).`;
+  if (slackChannel) {
+    const result = await slack.postMessage(slackChannel.replace(/^#/, ''), renewalMessage(pkg, language, firstName, cycleNumber));
+    if (!result.ok) clientMessageNote = `⚠️ Could not post the new cycle message in ${slackChannel} (${result.error}).`;
+  } else {
+    clientMessageNote = '⚠️ No Slack Channel on the Client DB row, so the client was not told about the new cycle.';
+  }
+
   await alert(
     `🔁 New monthly cycle: ${clientName}\n` +
     `Plan: ${pkg.label} (${pkg.totalVideos} videos)\n` +
     `Renewal paid. Cycle ${cycleNumber} created, status Briefing.\n` +
+    `${clientMessageNote}\n` +
     `👉 Notion: ${cyclePage.url}`
   );
 }
